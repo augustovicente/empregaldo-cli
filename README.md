@@ -79,6 +79,7 @@ importing twice never duplicates anything.
 ## Documentation
 
 - Architecture & ER chart: `docs/architecture.md`
+- Migrating an existing bot instance: `docs/migration.md`
 - CLI reference (verb → table mapping + DDL): `docs/cli-reference.md`,
   regenerated with `go run ./cmd/emp schema > docs/cli-reference.md`
 
@@ -89,9 +90,7 @@ The full §6 command surface is implemented and tested:
 `init` · `schema` · `profile get|set|list` · `app check|add|submit|block|skip|status|list` ·
 `run start|finish|list` · `email log|list` · `concurso add|update|list|due|action` ·
 `deadline add|due|done` · `lesson add|get` · `source list|add` ·
-`stats funnel|responses-by-source|blocked` · `export readme|insights` · `import readme|logs`
-
-Not yet implemented (next slice): `emp export report`.
+`stats funnel|responses-by-source|blocked` · `export readme|insights|report` · `import readme|logs`
 
 ## Tests
 
