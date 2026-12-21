@@ -1,0 +1,17 @@
+# local data & personal files — never commit
+data/
+private/
+tmp/
+.tmp/
+evidence/
+*.db
+*.db-wal
+*.db-shm
+
+# binaries / build
+/emp
+/bin/emp
+dist/
+
+# editor
+.DS_Store
