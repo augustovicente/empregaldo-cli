@@ -26,7 +26,7 @@ var verbTableMapping = []struct {
 	{"emp stats funnel|responses-by-source|blocked", []string{"job_applications", "job_application_events", "job_application_blocks", "job_application_emails", "job_sources", "automation_runs"}, "implemented"},
 	{"emp export readme", []string{"job_applications", "job_companies"}, "implemented"},
 	{"emp export insights", []string{"job_applications", "job_application_events", "job_application_blocks", "job_application_emails", "job_sources"}, "implemented"},
-	{"emp export report", []string{"job_applications", "concursos"}, "planned"},
+	{"emp export report", []string{"job_applications", "job_application_events", "job_application_blocks", "job_application_emails", "job_sources", "concursos", "tracked_deadlines", "automation_runs"}, "implemented"},
 	{"emp import readme|logs", []string{"job_applications", "job_companies"}, "implemented"},
 	{"every write", []string{"audit_log"}, "implemented"},
 }

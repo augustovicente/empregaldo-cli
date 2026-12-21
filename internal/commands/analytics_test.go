@@ -170,3 +170,94 @@ func TestExportInsights(t *testing.T) {
 		t.Fatalf("bad --since: exit = %d, want %d", code, commands.ExitErr)
 	}
 }
+
+// TestExportReport renders the full activity report: the windowed analytics
+// plus the current operational state (open deadlines, next concursos).
+func TestExportReport(t *testing.T) {
+	seedAnalytics(t)
+	since := dateOffset(-1)
+	mustRun(t, "deadline", "add", "--domain", "personal", "--title", "Already done", "--due", dateOffset(2))
+	mustRun(t, "deadline", "add", "--domain", "personal", "--title", "Renew docs", "--due", dateOffset(5))
+	mustRun(t, "deadline", "done", "1")
+	mustRun(t, "concurso", "add", "--orgao", "Board Far", "--cargo", "Clerk", "--close", dateOffset(30))
+	mustRun(t, "concurso", "add", "--orgao", "Board Soon", "--cargo", "Analyst", "--close", dateOffset(5), "--status", "aberto")
+
+	out := filepath.Join(t.TempDir(), "report.md")
+	mustRun(t, "export", "report", "--since", since, "--out", out)
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatalf("read rendered report: %v", err)
+	}
+	md := string(data)
+	for _, want := range []string{
+		"window: since " + since,
+		"| submitted | 3 |",
+		"| alpha | 2 | 1 | 50.0% |",
+		"| captcha | 1 |",
+		"| personal | Renew docs |",
+		"| Board Soon | Analyst | aberto |",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("report.md missing %q\n---\n%s", want, md)
+		}
+	}
+	if strings.Contains(md, "Already done") {
+		t.Errorf("report.md lists a done deadline\n---\n%s", md)
+	}
+	if strings.Index(md, "Board Soon") > strings.Index(md, "Board Far") {
+		t.Errorf("concursos not ordered by closing date\n---\n%s", md)
+	}
+
+	// --json emits the underlying rows instead of markdown.
+	jsonOut := mustRun(t, "export", "report", "--since", since, "--json")
+	var report struct {
+		Since  string `json:"since"`
+		Funnel struct {
+			Total int `json:"total"`
+		} `json:"funnel"`
+		OpenDeadlines []struct {
+			Title string `json:"title"`
+		} `json:"open_deadlines"`
+		Concursos []struct {
+			Orgao string `json:"orgao"`
+		} `json:"concursos_by_close"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &report); err != nil {
+		t.Fatalf("invalid json: %v\n%s", err, jsonOut)
+	}
+	if report.Since != since || report.Funnel.Total != 3 {
+		t.Fatalf("report = %+v, want since %s and total 3", report, since)
+	}
+	if len(report.OpenDeadlines) != 1 || report.OpenDeadlines[0].Title != "Renew docs" {
+		t.Fatalf("open deadlines = %+v, want only Renew docs", report.OpenDeadlines)
+	}
+	if len(report.Concursos) != 2 || report.Concursos[0].Orgao != "Board Soon" {
+		t.Fatalf("concursos = %+v, want Board Soon first", report.Concursos)
+	}
+
+	// A future window empties the analytics but keeps current state.
+	futureOut := filepath.Join(t.TempDir(), "future.md")
+	mustRun(t, "export", "report", "--since", dateOffset(7), "--out", futureOut)
+	data, err = os.ReadFile(futureOut)
+	if err != nil {
+		t.Fatalf("read future report: %v", err)
+	}
+	future := string(data)
+	if !strings.Contains(future, "| **total** | **0** |") {
+		t.Errorf("future report funnel not empty\n---\n%s", future)
+	}
+	if !strings.Contains(future, "Board Soon") {
+		t.Errorf("future report dropped the operational sections\n---\n%s", future)
+	}
+
+	// Validation: --since always required, --out required without --json.
+	if code, _ := run("export", "report", "--out", out); code != commands.ExitErr {
+		t.Fatalf("missing --since: exit = %d, want %d", code, commands.ExitErr)
+	}
+	if code, _ := run("export", "report", "--since", since); code != commands.ExitErr {
+		t.Fatalf("missing --out: exit = %d, want %d", code, commands.ExitErr)
+	}
+	if code, _ := run("export", "report", "--since", "yesterday", "--out", out); code != commands.ExitErr {
+		t.Fatalf("bad --since: exit = %d, want %d", code, commands.ExitErr)
+	}
+}
