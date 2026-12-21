@@ -112,7 +112,8 @@ func TestInitReportsHonestTableCounts(t *testing.T) {
 
 // TestSchemaOutputIsRegenerable: `emp schema > docs/cli-reference.md` must
 // keep the generated-by note (it is the first line of the output) and the
-// status column marking implemented vs planned verbs.
+// status column. Every mapped verb is implemented now; a future deferred verb
+// would show up as planned.
 func TestSchemaOutputIsRegenerable(t *testing.T) {
 	out := mustRun(t, "schema")
 	lines := strings.Split(out, "\n")
@@ -122,9 +123,13 @@ func TestSchemaOutputIsRegenerable(t *testing.T) {
 	if !strings.Contains(out, "| Command | Tables | Status |") {
 		t.Error("output missing the Status column header")
 	}
-	for _, want := range []string{"| implemented |", "| planned |", "emp export report"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output missing %q", want)
-		}
+	if !strings.Contains(out, "| implemented |") {
+		t.Error("output missing implemented rows")
+	}
+	if strings.Contains(out, "| planned |") {
+		t.Error("output still has a planned row, want the whole surface implemented")
+	}
+	if !strings.Contains(out, "emp export report") {
+		t.Error("output missing the export report row")
 	}
 }

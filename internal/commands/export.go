@@ -13,7 +13,7 @@ import (
 
 func cmdExport(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: emp export readme|insights --out <path>")
+		fmt.Fprintln(os.Stderr, "usage: emp export readme|insights|report --out <path>")
 		return ExitErr
 	}
 	switch args[0] {
@@ -21,8 +21,10 @@ func cmdExport(args []string) int {
 		return exportReadme(args[1:])
 	case "insights":
 		return exportInsights(args[1:])
+	case "report":
+		return exportReport(args[1:])
 	default:
-		fmt.Fprintf(os.Stderr, "emp export: unknown subcommand %q (want readme|insights)\n", args[0])
+		fmt.Fprintf(os.Stderr, "emp export: unknown subcommand %q (want readme|insights|report)\n", args[0])
 		return ExitErr
 	}
 }
@@ -110,10 +112,7 @@ func exportReadme(args []string) int {
 		return fail(err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
-		return fail(err)
-	}
-	if err := os.WriteFile(*out, []byte(rendered), 0o644); err != nil {
+	if err := writeFile(*out, rendered); err != nil {
 		return fail(err)
 	}
 
@@ -169,6 +168,32 @@ func exportInsights(args []string) int {
 		})
 	}
 
+	statusCounts, sourceRates, blocked := analyticsViews(funnel, rates)
+	rendered, err := export.RenderInsights(export.InsightsData{
+		GeneratedAt:  time.Now().Format(time.RFC3339),
+		Since:        *since,
+		Total:        funnel.Total,
+		StatusCounts: statusCounts,
+		SourceRates:  sourceRates,
+		Blocked:      blocked,
+	})
+	if err != nil {
+		return fail(err)
+	}
+
+	if err := writeFile(*out, rendered); err != nil {
+		return fail(err)
+	}
+
+	fmt.Printf("wrote %s · since %s · total %d\n", *out, *since, funnel.Total)
+	return ExitOK
+}
+
+// analyticsViews converts the shared stats into the template-ready rows used
+// by both insights.md and report.md.
+func analyticsViews(funnel funnelReport, rates []sourceRate) (
+	[]export.StatusCount, []export.SourceRate, []export.BlockCount) {
+
 	statusCounts := make([]export.StatusCount, 0, len(validStatuses))
 	for _, s := range validStatuses {
 		statusCounts = append(statusCounts, export.StatusCount{Status: s, Count: funnel.ByStatus[s]})
@@ -190,26 +215,131 @@ func exportInsights(args []string) int {
 		}
 		return blocked[i].Reason < blocked[j].Reason
 	})
+	return statusCounts, sourceRates, blocked
+}
 
-	rendered, err := export.RenderInsights(export.InsightsData{
+// writeFile writes rendered output, creating parent directories.
+func writeFile(path, content string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(content), 0o644)
+}
+
+// exportReport renders the full markdown activity report: the same windowed
+// analytics as insights plus the operational state that has no date window
+// (open deadlines, the next concursos to close). --json emits the underlying
+// rows instead of the markdown.
+func exportReport(args []string) int {
+	fs := flag.NewFlagSet("export report", flag.ContinueOnError)
+	home := fs.String("home", "", "base directory for data/ (default: current directory)")
+	since := fs.String("since", "", "start date YYYY-MM-DD (required)")
+	out := fs.String("out", "", "output file path (required unless --json)")
+	jsonOut := fs.Bool("json", false, "emit the report data as JSON instead of rendering markdown")
+	if err := parseInterspersed(fs, args); err != nil {
+		return ExitErr
+	}
+	if code := parseSince(fs, since); code != ExitOK {
+		return code
+	}
+	if !*jsonOut && *out == "" {
+		fmt.Fprintln(os.Stderr, "usage: emp export report --since YYYY-MM-DD --out <path>")
+		return ExitErr
+	}
+
+	conn, _, err := openDB(*home)
+	if err != nil {
+		return fail(err)
+	}
+	defer conn.Close()
+
+	funnel, err := computeFunnel(conn, *since)
+	if err != nil {
+		return fail(err)
+	}
+	rates, err := computeResponseRates(conn, *since)
+	if err != nil {
+		return fail(err)
+	}
+
+	// Open deadlines are current state, not windowed activity: everything not
+	// yet done, earliest first (overdue rows included).
+	deadlines := []export.Deadline{}
+	rows, err := conn.Query(`
+		SELECT due_at, domain, title FROM tracked_deadlines
+		WHERE done = 0 ORDER BY due_at, id`)
+	if err != nil {
+		return fail(err)
+	}
+	for rows.Next() {
+		var d export.Deadline
+		if err := rows.Scan(&d.DueAt, &d.Domain, &d.Title); err != nil {
+			rows.Close()
+			return fail(err)
+		}
+		deadlines = append(deadlines, d)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fail(err)
+	}
+
+	// Top concursos by closing date: the ten nearest closes that have a date
+	// and have not already passed (same "closed never appears" rule as
+	// concurso due). COALESCE keeps DATE columns as their stored text, the
+	// same YYYY-MM-DD format concurso list prints.
+	concursos := []export.Concurso{}
+	rows, err = conn.Query(`
+		SELECT COALESCE(inscricao_close, ''), COALESCE(orgao, ''), COALESCE(cargo, ''), status
+		FROM concursos
+		WHERE COALESCE(inscricao_close, '') >= ?
+		ORDER BY COALESCE(inscricao_close, ''), id LIMIT 10`, today())
+	if err != nil {
+		return fail(err)
+	}
+	for rows.Next() {
+		var c export.Concurso
+		if err := rows.Scan(&c.Close, &c.Orgao, &c.Cargo, &c.Status); err != nil {
+			rows.Close()
+			return fail(err)
+		}
+		concursos = append(concursos, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fail(err)
+	}
+
+	if *jsonOut {
+		return emitJSON(map[string]any{
+			"since":               *since,
+			"funnel":              funnel,
+			"responses_by_source": rates,
+			"open_deadlines":      deadlines,
+			"concursos_by_close":  concursos,
+		})
+	}
+
+	statusCounts, sourceRates, blocked := analyticsViews(funnel, rates)
+	rendered, err := export.RenderReport(export.ReportData{
 		GeneratedAt:  time.Now().Format(time.RFC3339),
 		Since:        *since,
 		Total:        funnel.Total,
 		StatusCounts: statusCounts,
 		SourceRates:  sourceRates,
 		Blocked:      blocked,
+		Deadlines:    deadlines,
+		Concursos:    concursos,
 	})
 	if err != nil {
 		return fail(err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(*out), 0o755); err != nil {
-		return fail(err)
-	}
-	if err := os.WriteFile(*out, []byte(rendered), 0o644); err != nil {
+	if err := writeFile(*out, rendered); err != nil {
 		return fail(err)
 	}
 
-	fmt.Printf("wrote %s · since %s · total %d\n", *out, *since, funnel.Total)
+	fmt.Printf("wrote %s · since %s · total %d · %d deadlines · %d concursos\n",
+		*out, *since, funnel.Total, len(deadlines), len(concursos))
 	return ExitOK
 }

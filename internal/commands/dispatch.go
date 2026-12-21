@@ -63,7 +63,7 @@ Commands:
   lesson    add|get ATS lessons (--ats)
   source    list|add job sources
   stats     funnel|responses-by-source|blocked — SQL analytics
-  export    readme|insights — render markdown views from the DB
+  export    readme|insights|report — render markdown views from the DB
   import    readme|logs — ingest legacy markdown/flat-log files
 
 Conventions:

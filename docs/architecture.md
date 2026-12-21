@@ -241,7 +241,7 @@ thresholds, aliases — exists anywhere in this repository.
   schema is generic.
 - `private/` — packs, CVs, evidence; never shared.
 - Generated views (e.g. the applications README) are rewritten from the DB by
-  `emp export readme`; markdown is never the source of truth.
+  `emp export`; markdown is never the source of truth.
 
 ## Versioned schema, unversioned data
 
@@ -261,7 +261,7 @@ internal/commands/         # one file per verb: init, schema, profile, app,
                            # run, email, concurso, deadline, lesson, source,
                            # stats, export, import
 internal/export/           # view templates (embedded), rendered by emp export
-docs/                      # architecture.md, cli-reference.md (emp schema)
+docs/                      # architecture.md, migration.md, cli-reference.md (emp schema)
 ```
 
 Exit codes are part of the contract: `0` ok · `1` usage/runtime error ·

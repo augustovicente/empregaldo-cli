@@ -60,6 +60,34 @@ type InsightsData struct {
 	Blocked      []BlockCount
 }
 
+// Deadline is one open deadline row in report.md.
+type Deadline struct {
+	DueAt  string
+	Domain string
+	Title  string
+}
+
+// Concurso is one row of the closing-next table in report.md.
+type Concurso struct {
+	Close  string
+	Orgao  string
+	Cargo  string
+	Status string
+}
+
+// ReportData is what report.md is rendered with: the windowed analytics plus
+// the operational state that has no date window.
+type ReportData struct {
+	GeneratedAt  string
+	Since        string
+	Total        int
+	StatusCounts []StatusCount
+	SourceRates  []SourceRate
+	Blocked      []BlockCount
+	Deadlines    []Deadline
+	Concursos    []Concurso
+}
+
 var funcMap = template.FuncMap{
 	// md escapes table cells so names with pipes don't break the layout.
 	"md": func(s string) string { return strings.ReplaceAll(s, "|", "\\|") },
@@ -83,6 +111,20 @@ func RenderReadme(data ReadmeData) (string, error) {
 func RenderInsights(data InsightsData) (string, error) {
 	t, err := template.New("insights.md").Funcs(funcMap).
 		ParseFS(templates, "templates/insights.md")
+	if err != nil {
+		return "", err
+	}
+	var sb strings.Builder
+	if err := t.Execute(&sb, data); err != nil {
+		return "", err
+	}
+	return sb.String(), nil
+}
+
+// RenderReport renders the full activity report template.
+func RenderReport(data ReportData) (string, error) {
+	t, err := template.New("report.md").Funcs(funcMap).
+		ParseFS(templates, "templates/report.md")
 	if err != nil {
 		return "", err
 	}

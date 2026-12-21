@@ -76,10 +76,11 @@ func TestLessonGetNotFound(t *testing.T) {
 	if code, _ := run("lesson", "get", "--ats", "nope"); code != commands.ExitNotFound {
 		t.Fatalf("plain text exit = %d, want %d", code, commands.ExitNotFound)
 	}
-	// JSON mode is a machine-readable "nothing" instead: empty array, exit 0.
+	// --json is consistent with text: exit 2, but with a parseable empty
+	// array on stdout instead of an error string.
 	code, out := run("lesson", "get", "--ats", "nope", "--json")
-	if code != commands.ExitOK {
-		t.Fatalf("json exit = %d, want %d", code, commands.ExitOK)
+	if code != commands.ExitNotFound {
+		t.Fatalf("json exit = %d, want %d", code, commands.ExitNotFound)
 	}
 	if out != "[]\n" {
 		t.Fatalf("json output = %q, want []", out)

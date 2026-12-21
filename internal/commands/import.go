@@ -12,19 +12,19 @@ import (
 
 func cmdImport(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: emp import readme|logs <path>")
+		fmt.Fprintln(os.Stderr, "usage: emp import readme|logs <path> [--dry-run]")
 		return ExitErr
 	}
 	switch args[0] {
 	case "readme":
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "usage: emp import readme <path>")
+			fmt.Fprintln(os.Stderr, "usage: emp import readme <path> [--dry-run]")
 			return ExitErr
 		}
 		return importReadme(args[2:], args[1])
 	case "logs":
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "usage: emp import logs <path>")
+			fmt.Fprintln(os.Stderr, "usage: emp import logs <path> [--dry-run]")
 			return ExitErr
 		}
 		return importLogs(args[2:], args[1])
@@ -48,17 +48,40 @@ type importRow struct {
 	submittedAt string
 }
 
-// importOutcome is the shared result shape of both importers.
+// tableDelta is one destination table's share of a dry run: rows that would
+// be inserted and rows already present.
+type tableDelta struct {
+	Insert int `json:"insert"`
+	Skip   int `json:"skip,omitempty"`
+}
+
+// importOutcome is the shared result shape of both importers. DryRun and
+// Tables are only set by --dry-run.
 type importOutcome struct {
-	Path     string `json:"path"`
-	Inserted int    `json:"inserted"`
-	Skipped  int    `json:"skipped"` // already in the DB (idempotency)
-	Invalid  int    `json:"invalid"` // rows that could not be parsed
+	Path     string                `json:"path"`
+	Inserted int                   `json:"inserted"`
+	Skipped  int                   `json:"skipped"` // already in the DB (idempotency)
+	Invalid  int                   `json:"invalid"` // rows that could not be parsed
+	DryRun   bool                  `json:"dry_run,omitempty"`
+	Tables   map[string]tableDelta `json:"tables,omitempty"`
 }
 
 func reportImport(o importOutcome, jsonOut bool) int {
 	if jsonOut {
 		return emitJSON(o)
+	}
+	if o.DryRun {
+		fmt.Printf("dry run %s · would insert %d · duplicate %d · unmatched %d (no writes)\n",
+			o.Path, o.Inserted, o.Skipped, o.Invalid)
+		for _, table := range []string{"job_applications", "job_companies", "job_application_events"} {
+			d := o.Tables[table]
+			fmt.Printf("  %-24s +%d", table, d.Insert)
+			if d.Skip > 0 {
+				fmt.Printf(" · %d duplicate", d.Skip)
+			}
+			fmt.Println()
+		}
+		return ExitOK
 	}
 	fmt.Printf("imported %s · inserted %d · skipped %d (already present) · invalid %d\n",
 		o.Path, o.Inserted, o.Skipped, o.Invalid)
@@ -257,14 +280,35 @@ func submittedAtFor(status, raw string) any {
 
 // ingestRows inserts normalized rows idempotently: a row whose dedup key
 // already exists is skipped, never duplicated. One transaction, one audit row.
-func ingestRows(conn *sql.DB, rows []importRow, command, actor, file string) (importOutcome, error) {
-	o := importOutcome{Path: file}
+// With dryRun it walks the exact same decisions but writes nothing (the
+// transaction is rolled back) and fills the per-table would-be breakdown.
+func ingestRows(conn *sql.DB, rows []importRow, command, actor, file string, dryRun bool) (importOutcome, error) {
+	o := importOutcome{Path: file, DryRun: dryRun}
+	if dryRun {
+		o.Tables = map[string]tableDelta{
+			"job_applications":       {},
+			"job_companies":          {},
+			"job_application_events": {},
+		}
+	}
+	// bump records a would-be change; a no-op for real imports.
+	bump := func(table string, insert, skip int) {
+		if o.Tables == nil {
+			return
+		}
+		d := o.Tables[table]
+		d.Insert += insert
+		d.Skip += skip
+		o.Tables[table] = d
+	}
 
 	tx, err := conn.Begin()
 	if err != nil {
 		return o, err
 	}
 	basename := filepath.Base(file)
+	seen := map[string]bool{}         // dedup keys handled in this file
+	newCompanies := map[string]bool{} // companies a dry run would create
 
 	for _, r := range rows {
 		if !normalizeRow(&r) {
@@ -272,25 +316,57 @@ func ingestRows(conn *sql.DB, rows []importRow, command, actor, file string) (im
 			continue
 		}
 		hash := urlHash(r.url)
+		if seen[hash] {
+			o.Skipped++
+			bump("job_applications", 0, 1)
+			continue
+		}
 
 		var exists int
 		if err := tx.QueryRow(`SELECT 1 FROM job_applications WHERE url_hash = ?`, hash).Scan(&exists); err == nil {
+			seen[hash] = true
 			o.Skipped++
+			bump("job_applications", 0, 1)
 			continue
 		} else if err != sql.ErrNoRows {
 			tx.Rollback()
 			return o, err
 		}
+		seen[hash] = true
 
 		var companyID any
 		if strings.TrimSpace(r.company) != "" {
-			id, err := ensureCompany(tx, r.company)
-			if err != nil {
-				tx.Rollback()
-				return o, err
+			if dryRun {
+				// Mirror ensureCompany without writing: an existing company is
+				// free, one created earlier in this same file is tracked here.
+				key := strings.ToLower(strings.TrimSpace(r.company))
+				var id int
+				cerr := tx.QueryRow(`SELECT id FROM job_companies WHERE LOWER(name) = LOWER(?)`,
+					r.company).Scan(&id)
+				if cerr == sql.ErrNoRows && !newCompanies[key] {
+					newCompanies[key] = true
+					bump("job_companies", 1, 0)
+				} else if cerr != nil && cerr != sql.ErrNoRows {
+					tx.Rollback()
+					return o, cerr
+				}
+			} else {
+				id, err := ensureCompany(tx, r.company)
+				if err != nil {
+					tx.Rollback()
+					return o, err
+				}
+				companyID = id
 			}
-			companyID = id
 		}
+
+		if dryRun {
+			o.Inserted++
+			bump("job_applications", 1, 0)
+			bump("job_application_events", 1, 0)
+			continue
+		}
+
 		subAt := submittedAtFor(r.status, r.submittedAt)
 
 		res, err := tx.Exec(`
@@ -322,6 +398,12 @@ func ingestRows(conn *sql.DB, rows []importRow, command, actor, file string) (im
 		o.Inserted++
 	}
 
+	if dryRun {
+		// Nothing was written; discard the read transaction.
+		tx.Rollback()
+		return o, nil
+	}
+
 	if err := auditTx(tx, actor, command,
 		fmt.Sprintf("file=%s inserted=%d skipped=%d invalid=%d", file, o.Inserted, o.Skipped, o.Invalid)); err != nil {
 		tx.Rollback()
@@ -338,6 +420,7 @@ func importReadme(args []string, path string) int {
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
+	dryRun := fs.Bool("dry-run", false, "parse and report what would be imported without writing")
 	if err := parseInterspersed(fs, args); err != nil {
 		return ExitErr
 	}
@@ -353,7 +436,7 @@ func importReadme(args []string, path string) int {
 	defer conn.Close()
 
 	rows, invalid := parseReadmeTable(data)
-	outcome, err := ingestRows(conn, rows, "import readme", *actor, path)
+	outcome, err := ingestRows(conn, rows, "import readme", *actor, path, *dryRun)
 	if err != nil {
 		return fail(err)
 	}
@@ -366,6 +449,7 @@ func importLogs(args []string, path string) int {
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
+	dryRun := fs.Bool("dry-run", false, "parse and report what would be imported without writing")
 	if err := parseInterspersed(fs, args); err != nil {
 		return ExitErr
 	}
@@ -381,7 +465,7 @@ func importLogs(args []string, path string) int {
 	defer conn.Close()
 
 	rows, invalid := parseLogLines(data)
-	outcome, err := ingestRows(conn, rows, "import logs", *actor, path)
+	outcome, err := ingestRows(conn, rows, "import logs", *actor, path, *dryRun)
 	if err != nil {
 		return fail(err)
 	}

@@ -15,7 +15,7 @@
 | emp stats funnel\|responses-by-source\|blocked | `job_applications`, `job_application_events`, `job_application_blocks`, `job_application_emails`, `job_sources`, `automation_runs` | implemented |
 | emp export readme | `job_applications`, `job_companies` | implemented |
 | emp export insights | `job_applications`, `job_application_events`, `job_application_blocks`, `job_application_emails`, `job_sources` | implemented |
-| emp export report | `job_applications`, `concursos` | planned |
+| emp export report | `job_applications`, `job_application_events`, `job_application_blocks`, `job_application_emails`, `job_sources`, `concursos`, `tracked_deadlines`, `automation_runs` | implemented |
 | emp import readme\|logs | `job_applications`, `job_companies` | implemented |
 | every write | `audit_log` | implemented |
 
