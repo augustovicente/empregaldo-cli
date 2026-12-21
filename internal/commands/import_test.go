@@ -1,0 +1,119 @@
+package commands_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/augustovicente/empregaldo-cli/internal/commands"
+)
+
+// snapshot of the rows an import can create.
+type importCounts struct {
+	applications int
+	companies    int
+	events       int
+	audit        int
+}
+
+func counts(t *testing.T) importCounts {
+	t.Helper()
+	return importCounts{
+		applications: tableCount(t, "job_applications"),
+		companies:    tableCount(t, "job_companies"),
+		events:       tableCount(t, "job_application_events"),
+		audit:        tableCount(t, "audit_log"),
+	}
+}
+
+func runImport(t *testing.T, kind, path string) (int, string) {
+	t.Helper()
+	return run("import", kind, path)
+}
+
+// TestImportReadmeIdempotent: importing the fixture README twice must yield
+// identical row counts — the second run inserts nothing.
+func TestImportReadmeIdempotent(t *testing.T) {
+	setup(t)
+	fixture := filepath.Join("testdata", "readme_fixture.md")
+
+	code, out := runImport(t, "readme", fixture)
+	if code != commands.ExitOK {
+		t.Fatalf("first import: exit %d\n%s", code, out)
+	}
+	// 3 application rows, 3 companies; the sources table must be ignored.
+	if c := counts(t); c.applications != 3 || c.companies != 3 {
+		t.Fatalf("after first import: %+v, want applications=3 companies=3", c)
+	}
+	first := counts(t)
+
+	code, out = runImport(t, "readme", fixture)
+	if code != commands.ExitOK {
+		t.Fatalf("second import: exit %d\n%s", code, out)
+	}
+	second := counts(t)
+	if second.applications != first.applications ||
+		second.companies != first.companies ||
+		second.events != first.events {
+		t.Fatalf("row counts changed on re-import: first=%+v second=%+v", first, second)
+	}
+	// Only the audit trail grows — one audit row per import run.
+	if second.audit != first.audit+1 {
+		t.Fatalf("audit rows = %d, want %d", second.audit, first.audit+1)
+	}
+}
+
+// TestImportLogsIdempotent: same contract for the flat submitted.log format.
+func TestImportLogsIdempotent(t *testing.T) {
+	setup(t)
+	fixture := filepath.Join("testdata", "logs_fixture.log")
+
+	if code, out := runImport(t, "logs", fixture); code != commands.ExitOK {
+		t.Fatalf("first import: exit %d\n%s", code, out)
+	}
+	if c := counts(t); c.applications != 2 || c.companies != 2 {
+		t.Fatalf("after first import: %+v, want applications=2 companies=2", c)
+	}
+	first := counts(t)
+
+	if code, out := runImport(t, "logs", fixture); code != commands.ExitOK {
+		t.Fatalf("second import: exit %d\n%s", code, out)
+	}
+	second := counts(t)
+	if second != (importCounts{
+		applications: first.applications,
+		companies:    first.companies,
+		events:       first.events,
+		audit:        first.audit + 1,
+	}) {
+		t.Fatalf("row counts changed on re-import: first=%+v second=%+v", first, second)
+	}
+}
+
+// TestImportBothFixtures: readme + logs together (distinct URLs), each run
+// twice, must never duplicate a row across sources either.
+func TestImportBothFixtures(t *testing.T) {
+	setup(t)
+	readme := filepath.Join("testdata", "readme_fixture.md")
+	logs := filepath.Join("testdata", "logs_fixture.log")
+
+	for i := 0; i < 2; i++ {
+		if code, out := runImport(t, "readme", readme); code != commands.ExitOK {
+			t.Fatalf("readme pass %d: exit %d\n%s", i, code, out)
+		}
+		if code, out := runImport(t, "logs", logs); code != commands.ExitOK {
+			t.Fatalf("logs pass %d: exit %d\n%s", i, code, out)
+		}
+	}
+	// 3 (readme) + 2 (log) applications; 3 + 2 distinct companies.
+	if c := counts(t); c.applications != 5 || c.companies != 5 {
+		t.Fatalf("counts after double pass: %+v, want applications=5 companies=5", c)
+	}
+}
+
+// TestImportMissingFile: a bad path is a runtime error, not a crash.
+func TestImportMissingFile(t *testing.T) {
+	setup(t)
+	if code, _ := runImport(t, "readme", filepath.Join("testdata", "does_not_exist.md")); code != commands.ExitErr {
+		t.Fatalf("exit = %d, want %d", code, commands.ExitErr)
+	}
+}
