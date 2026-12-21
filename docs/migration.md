@@ -61,14 +61,24 @@ repository (only placeholders/synthetic fixtures are committed, if any).
 
 ### Phase 2 — Dry-run import with a report
 
-Run the importer against a scratch copy of the database with `--dry-run` (no
-writes) and produce a report per source: rows **to insert**, rows
-**duplicate** (already present by natural key), rows **unmatched** (could not
-be mapped, with the reason and the source line).
+Run the importer in dry-run mode against the target database (or a scratch
+copy):
+
+```sh
+emp import readme <fixture> --dry-run --json
+emp import logs <fixture> --dry-run --json
+```
+
+`--dry-run` performs the full parse and validation and prints the would-be
+report without writing anything: rows **to insert**, rows **duplicate**
+(already present by natural key), rows **unmatched** (could not be mapped,
+with the reason and the source line), and a per-table breakdown
+(`job_applications`, `job_companies`, `job_application_events`).
 
 **Acceptance:** the dry-run report is reviewed row by row; every `unmatched`
-entry is either fixed in the fixture or explicitly waived with a reason; the
-scratch database is byte-identical afterwards (nothing written).
+entry is either fixed in the fixture or explicitly waived with a reason;
+re-running the dry-run is stable; the database is unchanged afterwards (no
+rows and no `audit_log` entries).
 
 ### Phase 3 — Import in FK order
 

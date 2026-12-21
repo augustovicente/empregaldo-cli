@@ -1,6 +1,7 @@
 package commands_test
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -115,5 +116,116 @@ func TestImportMissingFile(t *testing.T) {
 	setup(t)
 	if code, _ := runImport(t, "readme", filepath.Join("testdata", "does_not_exist.md")); code != commands.ExitErr {
 		t.Fatalf("exit = %d, want %d", code, commands.ExitErr)
+	}
+}
+
+// tableDeltaJSON mirrors the dry-run per-table breakdown.
+type tableDeltaJSON struct {
+	Insert int `json:"insert"`
+	Skip   int `json:"skip"`
+}
+
+// importJSON mirrors the import outcome JSON.
+type importJSON struct {
+	Inserted int                       `json:"inserted"`
+	Skipped  int                       `json:"skipped"`
+	Invalid  int                       `json:"invalid"`
+	DryRun   bool                      `json:"dry_run"`
+	Tables   map[string]tableDeltaJSON `json:"tables"`
+}
+
+// TestImportDryRun: --dry-run performs the full parse and reports exactly
+// what the following real import does, without writing rows or audit entries.
+func TestImportDryRun(t *testing.T) {
+	tests := []struct {
+		name     string
+		kind     string
+		fixture  string
+		wantApps int
+	}{
+		{"readme", "readme", "readme_fixture.md", 3},
+		{"logs", "logs", "logs_fixture.log", 2},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			setup(t)
+			path := filepath.Join("testdata", tc.fixture)
+			before := counts(t)
+
+			code, out := run("import", tc.kind, path, "--dry-run", "--json")
+			if code != commands.ExitOK {
+				t.Fatalf("dry-run: exit %d\n%s", code, out)
+			}
+			var dry importJSON
+			if err := json.Unmarshal([]byte(out), &dry); err != nil {
+				t.Fatalf("invalid json: %v\n%s", err, out)
+			}
+			if !dry.DryRun {
+				t.Fatalf("dry_run flag missing in %s", out)
+			}
+			if dry.Inserted != tc.wantApps {
+				t.Fatalf("dry-run inserted = %d, want %d", dry.Inserted, tc.wantApps)
+			}
+			for table, want := range map[string]int{
+				"job_applications":       tc.wantApps,
+				"job_companies":          tc.wantApps,
+				"job_application_events": tc.wantApps,
+			} {
+				if got := dry.Tables[table].Insert; got != want {
+					t.Fatalf("dry-run %s insert = %d, want %d", table, got, want)
+				}
+			}
+			if after := counts(t); after != before {
+				t.Fatalf("dry-run wrote rows: before=%+v after=%+v", before, after)
+			}
+
+			// The real import must agree with the prediction.
+			code, out = run("import", tc.kind, path, "--json")
+			if code != commands.ExitOK {
+				t.Fatalf("import: exit %d\n%s", code, out)
+			}
+			var real importJSON
+			if err := json.Unmarshal([]byte(out), &real); err != nil {
+				t.Fatalf("invalid json: %v\n%s", err, out)
+			}
+			if real.Inserted != dry.Inserted || real.Skipped != dry.Skipped || real.Invalid != dry.Invalid {
+				t.Fatalf("dry-run %+v != real import %+v", dry, real)
+			}
+			after := counts(t)
+			if after.applications != before.applications+tc.wantApps {
+				t.Fatalf("applications = %d, want %d", after.applications, before.applications+tc.wantApps)
+			}
+			if after.audit != before.audit+1 {
+				t.Fatalf("audit rows = %d, want %d", after.audit, before.audit+1)
+			}
+
+			// A second dry-run predicts the no-op re-import, which matches.
+			code, out = run("import", tc.kind, path, "--dry-run", "--json")
+			if code != commands.ExitOK {
+				t.Fatalf("second dry-run: exit %d\n%s", code, out)
+			}
+			var again importJSON
+			if err := json.Unmarshal([]byte(out), &again); err != nil {
+				t.Fatalf("invalid json: %v\n%s", err, out)
+			}
+			if again.Inserted != 0 || again.Skipped != tc.wantApps {
+				t.Fatalf("second dry-run = %+v, want inserted 0 skipped %d", again, tc.wantApps)
+			}
+			code, out = run("import", tc.kind, path, "--json")
+			if code != commands.ExitOK {
+				t.Fatalf("second import: exit %d\n%s", code, out)
+			}
+			var againReal importJSON
+			if err := json.Unmarshal([]byte(out), &againReal); err != nil {
+				t.Fatalf("invalid json: %v\n%s", err, out)
+			}
+			if againReal.Inserted != 0 || againReal.Skipped != again.Skipped {
+				t.Fatalf("second import %+v != second dry-run %+v", againReal, again)
+			}
+			if final := counts(t); final.applications != after.applications || final.audit != after.audit+1 {
+				t.Fatalf("second import counts = %+v, want applications %d audit %d",
+					final, after.applications, after.audit+1)
+			}
+		})
 	}
 }

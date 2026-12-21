@@ -179,6 +179,7 @@ func TestExportReport(t *testing.T) {
 	mustRun(t, "deadline", "add", "--domain", "personal", "--title", "Already done", "--due", dateOffset(2))
 	mustRun(t, "deadline", "add", "--domain", "personal", "--title", "Renew docs", "--due", dateOffset(5))
 	mustRun(t, "deadline", "done", "1")
+	mustRun(t, "concurso", "add", "--orgao", "Board Past", "--cargo", "Intern", "--close", dateOffset(-10))
 	mustRun(t, "concurso", "add", "--orgao", "Board Far", "--cargo", "Clerk", "--close", dateOffset(30))
 	mustRun(t, "concurso", "add", "--orgao", "Board Soon", "--cargo", "Analyst", "--close", dateOffset(5), "--status", "aberto")
 
@@ -195,7 +196,8 @@ func TestExportReport(t *testing.T) {
 		"| alpha | 2 | 1 | 50.0% |",
 		"| captcha | 1 |",
 		"| personal | Renew docs |",
-		"| Board Soon | Analyst | aberto |",
+		// Same date format as concurso list, not an RFC3339 timestamp.
+		"| " + dateOffset(5) + " | Board Soon | Analyst | aberto |",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("report.md missing %q\n---\n%s", want, md)
@@ -203,6 +205,9 @@ func TestExportReport(t *testing.T) {
 	}
 	if strings.Contains(md, "Already done") {
 		t.Errorf("report.md lists a done deadline\n---\n%s", md)
+	}
+	if strings.Contains(md, "Board Past") {
+		t.Errorf("report.md lists an already-closed concurso\n---\n%s", md)
 	}
 	if strings.Index(md, "Board Soon") > strings.Index(md, "Board Far") {
 		t.Errorf("concursos not ordered by closing date\n---\n%s", md)
@@ -220,6 +225,7 @@ func TestExportReport(t *testing.T) {
 		} `json:"open_deadlines"`
 		Concursos []struct {
 			Orgao string `json:"orgao"`
+			Close string `json:"close"`
 		} `json:"concursos_by_close"`
 	}
 	if err := json.Unmarshal([]byte(jsonOut), &report); err != nil {
@@ -232,7 +238,10 @@ func TestExportReport(t *testing.T) {
 		t.Fatalf("open deadlines = %+v, want only Renew docs", report.OpenDeadlines)
 	}
 	if len(report.Concursos) != 2 || report.Concursos[0].Orgao != "Board Soon" {
-		t.Fatalf("concursos = %+v, want Board Soon first", report.Concursos)
+		t.Fatalf("concursos = %+v, want Board Soon first and Board Past excluded", report.Concursos)
+	}
+	if report.Concursos[0].Close != dateOffset(5) {
+		t.Fatalf("close = %q, want %q (YYYY-MM-DD)", report.Concursos[0].Close, dateOffset(5))
 	}
 
 	// A future window empties the analytics but keeps current state.

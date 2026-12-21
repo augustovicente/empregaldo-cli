@@ -284,13 +284,16 @@ func exportReport(args []string) int {
 		return fail(err)
 	}
 
-	// Top concursos by closing date: the ten nearest closes that have a date.
+	// Top concursos by closing date: the ten nearest closes that have a date
+	// and have not already passed (same "closed never appears" rule as
+	// concurso due). COALESCE keeps DATE columns as their stored text, the
+	// same YYYY-MM-DD format concurso list prints.
 	concursos := []export.Concurso{}
 	rows, err = conn.Query(`
-		SELECT inscricao_close, COALESCE(orgao, ''), COALESCE(cargo, ''), status
+		SELECT COALESCE(inscricao_close, ''), COALESCE(orgao, ''), COALESCE(cargo, ''), status
 		FROM concursos
-		WHERE inscricao_close IS NOT NULL AND inscricao_close <> ''
-		ORDER BY inscricao_close, id LIMIT 10`)
+		WHERE COALESCE(inscricao_close, '') >= ?
+		ORDER BY COALESCE(inscricao_close, ''), id LIMIT 10`, today())
 	if err != nil {
 		return fail(err)
 	}
