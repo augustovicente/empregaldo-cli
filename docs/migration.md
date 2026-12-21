@@ -71,8 +71,8 @@ emp import logs <fixture> --dry-run --json
 
 `--dry-run` performs the full parse and validation and prints the would-be
 report without writing anything: rows **to insert**, rows **duplicate**
-(already present by natural key), rows **unmatched** (could not be mapped,
-with the reason and the source line), and a per-table breakdown
+(already present by natural key), rows **unmatched** (could not be mapped),
+and a per-table breakdown
 (`job_applications`, `job_companies`, `job_application_events`).
 
 **Acceptance:** the dry-run report is reviewed row by row; every `unmatched`
