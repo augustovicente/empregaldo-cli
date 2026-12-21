@@ -93,6 +93,13 @@ func TestDeadlineDueWindow(t *testing.T) {
 	if code, _ := run("deadline", "due", "--in", "1x"); code != commands.ExitErr {
 		t.Fatalf("invalid --in unit: exit = %d, want %d", code, commands.ExitErr)
 	}
+	// A bare number is not a window: the unit is mandatory (Nd).
+	if code, _ := run("deadline", "due", "--in", "3"); code != commands.ExitErr {
+		t.Fatalf("bare --in: exit = %d, want %d", code, commands.ExitErr)
+	}
+	if code, _ := run("deadline", "due", "--in", "3d"); code != commands.ExitOK {
+		t.Fatalf("--in 3d: exit = %d, want %d", code, commands.ExitOK)
+	}
 }
 
 func TestDeadlineDone(t *testing.T) {

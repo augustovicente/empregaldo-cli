@@ -167,15 +167,21 @@ func lessonGet(args []string) int {
 		return fail(err)
 	}
 
-	if *jsonOut {
-		if out == nil {
-			out = []lessonRow{}
-		}
-		return emitJSON(out)
-	}
+	// "not found" is a real outcome and looks the same in both modes: exit 2,
+	// with an empty JSON array on stdout when --json. JSON callers get a
+	// parseable result instead of having to special-case an error, and the
+	// exit code still distinguishes "no lessons" from an empty-but-successful
+	// read elsewhere.
 	if len(out) == 0 {
-		fmt.Fprintf(os.Stderr, "emp lesson: no lessons for ats %q\n", *ats)
+		if *jsonOut {
+			emitJSON([]lessonRow{})
+		} else {
+			fmt.Fprintf(os.Stderr, "emp lesson: no lessons for ats %q\n", *ats)
+		}
 		return ExitNotFound
+	}
+	if *jsonOut {
+		return emitJSON(out)
 	}
 	for _, r := range out {
 		line := fmt.Sprintf("#%d [%d hits] %s · %s", r.ID, r.Hits, r.ATS, r.Lesson)

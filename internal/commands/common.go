@@ -117,8 +117,8 @@ func validDate(s string) bool {
 	return err == nil
 }
 
-// parseWindow parses a due-window argument: "Nd" or "N" means N days from now
-// (default unit: days), a YYYY-MM-DD date means the end of that day.
+// parseWindow parses a due-window argument: "Nd" means N days from now, a
+// YYYY-MM-DD date means the end of that day. A bare number is not accepted.
 func parseWindow(s string, def time.Duration) (time.Time, error) {
 	if s == "" {
 		return time.Now().Add(def), nil
