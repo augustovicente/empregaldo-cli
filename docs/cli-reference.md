@@ -2,20 +2,22 @@
 
 # emp schema — CLI verb → table mapping
 
-| Command | Tables |
-|---|---|
-| emp profile get\|set\|list | `profile_preferences` |
-| emp app check\|add\|submit\|block\|skip\|status\|list | `job_applications`, `job_application_events`, `job_application_blocks`, `job_companies`, `job_sources` |
-| emp run start\|finish\|list | `automation_runs` |
-| emp email log\|list | `job_application_emails` |
-| emp concurso add\|update\|list\|due | `concursos`, `concursos_actions` |
-| emp deadline add\|due\|done | `tracked_deadlines` |
-| emp lesson add\|get | `job_ats_lessons` |
-| emp source list\|set | `job_sources` |
-| emp stats funnel\|responses-by-source | `job_applications`, `job_application_events`, `job_application_blocks`, `job_sources` |
-| emp export readme | `job_applications`, `job_companies` |
-| emp import readme\|logs | `job_applications`, `job_companies` |
-| every write | `audit_log` |
+| Command | Tables | Status |
+|---|---|---|
+| emp profile get\|set\|list | `profile_preferences` | implemented |
+| emp app check\|add\|submit\|block\|skip\|status\|list | `job_applications`, `job_application_events`, `job_application_blocks`, `job_companies`, `job_sources` | implemented |
+| emp run start\|finish\|list | `automation_runs` | implemented |
+| emp email log\|list | `job_application_emails`, `job_application_events`, `job_sources` | implemented |
+| emp concurso add\|update\|list\|due\|action | `concursos`, `concursos_actions` | implemented |
+| emp deadline add\|due\|done | `tracked_deadlines` | implemented |
+| emp lesson add\|get | `job_ats_lessons` | implemented |
+| emp source list\|add | `job_sources` | implemented |
+| emp stats funnel\|responses-by-source\|blocked | `job_applications`, `job_application_events`, `job_application_blocks`, `job_application_emails`, `job_sources`, `automation_runs` | implemented |
+| emp export readme | `job_applications`, `job_companies` | implemented |
+| emp export insights | `job_applications`, `job_application_events`, `job_application_blocks`, `job_application_emails`, `job_sources` | implemented |
+| emp export report | `job_applications`, `concursos` | planned |
+| emp import readme\|logs | `job_applications`, `job_companies` | implemented |
+| every write | `audit_log` | implemented |
 
 ## Status enums
 
@@ -23,6 +25,11 @@
 - `automation_runs.kind`: job_applications, job_email_scan, concurso_scan
 - `job_application_blocks.reason`: captcha, email_code, dead_link, language, login_gate, stack_mismatch, other
 - `profile_preferences.scope`: private, global
+- `job_application_emails.kind`: interview_invite, recruiter_question, test, rejection, confirmation, other
+- `concursos.status`: edital_previsto, aberto, encerrado, resultado
+- `concursos.modality`: efetivo, clt, pss
+- `concursos_actions.kind`: inscrito, isencao_pedida, consulta_gabarito, recurso, reminder_sent
+- `tracked_deadlines.domain`: concurso, job_application, personal
 
 ## Exit codes
 

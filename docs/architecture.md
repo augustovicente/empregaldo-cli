@@ -258,7 +258,8 @@ internal/cli/              # dispatch, exit codes
 internal/db/               # connection (WAL, foreign_keys), migration runner,
                            # schema.sql + migrations/ (embedded)
 internal/commands/         # one file per verb: init, schema, profile, app,
-                           # run, stats, export, import
+                           # run, email, concurso, deadline, lesson, source,
+                           # stats, export, import
 internal/export/           # view templates (embedded), rendered by emp export
 docs/                      # architecture.md, cli-reference.md (emp schema)
 ```
