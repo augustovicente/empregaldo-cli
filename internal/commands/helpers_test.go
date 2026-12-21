@@ -69,3 +69,18 @@ func tableCount(t *testing.T, table string) int {
 func dbPath() string {
 	return os.Getenv("EMPREGALDO_DB")
 }
+
+// sourceCounter reads one counter column of job_sources.
+func sourceCounter(t *testing.T, name, column string) int {
+	t.Helper()
+	conn, err := db.Open(dbPath())
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+	var n int
+	if err := conn.QueryRow("SELECT "+column+" FROM job_sources WHERE name = ?", name).Scan(&n); err != nil {
+		t.Fatalf("read %s.%s: %v", name, column, err)
+	}
+	return n
+}

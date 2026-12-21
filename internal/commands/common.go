@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,10 +31,12 @@ const DefaultActor = "agent"
 
 // Valid values mirrored from the schema CHECK constraints.
 var (
-	validStatuses    = []string{"prepared", "submitted", "blocked", "skipped", "rejected", "interview", "offer", "withdrawn"}
-	validRunKinds    = []string{"job_applications", "job_email_scan", "concurso_scan"}
-	validBlockReason = []string{"captcha", "email_code", "dead_link", "language", "login_gate", "stack_mismatch", "other"}
-	validScopes      = []string{"private", "global"}
+	validStatuses        = []string{"prepared", "submitted", "blocked", "skipped", "rejected", "interview", "offer", "withdrawn"}
+	validRunKinds        = []string{"job_applications", "job_email_scan", "concurso_scan"}
+	validBlockReason     = []string{"captcha", "email_code", "dead_link", "language", "login_gate", "stack_mismatch", "other"}
+	validScopes          = []string{"private", "global"}
+	validEmailKinds      = []string{"interview_invite", "recruiter_question", "test", "rejection", "confirmation", "other"}
+	validDeadlineDomains = []string{"concurso", "job_application", "personal"}
 )
 
 func contains(list []string, v string) bool {
@@ -101,6 +104,39 @@ func isURL(s string) bool {
 
 // today returns the local date in YYYY-MM-DD.
 func today() string { return time.Now().Format("2006-01-02") }
+
+// responseKinds are the email kinds that count as a recruiter response
+// (used by the response-rate-per-source counters and stats).
+var responseKinds = []string{"interview_invite", "recruiter_question", "test", "rejection"}
+
+func isResponseKind(kind string) bool { return contains(responseKinds, kind) }
+
+// validDate reports whether s is a YYYY-MM-DD date.
+func validDate(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
+}
+
+// parseWindow parses a due-window argument: "Nd" or "N" means N days from now
+// (default unit: days), a YYYY-MM-DD date means the end of that day.
+func parseWindow(s string, def time.Duration) (time.Time, error) {
+	if s == "" {
+		return time.Now().Add(def), nil
+	}
+	if validDate(s) {
+		d, _ := time.Parse("2006-01-02", s)
+		return d.Add(24*time.Hour - time.Second), nil
+	}
+	n := strings.TrimSuffix(s, "d")
+	if n == s {
+		return time.Time{}, fmt.Errorf("want Nd (e.g. 3d) or YYYY-MM-DD, got %q", s)
+	}
+	days, err := strconv.Atoi(n)
+	if err != nil || days < 0 {
+		return time.Time{}, fmt.Errorf("want Nd (e.g. 3d) or YYYY-MM-DD, got %q", s)
+	}
+	return time.Now().AddDate(0, 0, days), nil
+}
 
 // encodeJSON writes v as indented JSON to stdout.
 func encodeJSON(v any) error {

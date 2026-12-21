@@ -84,13 +84,14 @@ importing twice never duplicates anything.
 
 ## Status
 
-Foundation (schema v1 + `emp` core) is implemented and tested:
+The full §6 command surface is implemented and tested:
 
 `init` · `schema` · `profile get|set|list` · `app check|add|submit|block|skip|status|list` ·
-`run start|finish|list` · `stats funnel` · `export readme` · `import readme|logs`
+`run start|finish|list` · `email log|list` · `concurso add|update|list|due|action` ·
+`deadline add|due|done` · `lesson add|get` · `source list|add` ·
+`stats funnel|responses-by-source|blocked` · `export readme|insights` · `import readme|logs`
 
-Not yet implemented (next slices): `emp email`, `emp concurso`, `emp deadline`,
-`emp lesson`, `emp source`, `emp export insights`.
+Not yet implemented (next slice): `emp export report`.
 
 ## Tests
 

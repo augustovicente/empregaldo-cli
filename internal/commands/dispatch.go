@@ -30,14 +30,19 @@ func Dispatch(args []string) int {
 }
 
 var registry = map[string]func([]string) int{
-	"init":    cmdInit,
-	"schema":  cmdSchema,
-	"profile": cmdProfile,
-	"app":     cmdApp,
-	"run":     cmdRun,
-	"stats":   cmdStats,
-	"export":  cmdExport,
-	"import":  cmdImport,
+	"init":     cmdInit,
+	"schema":   cmdSchema,
+	"profile":  cmdProfile,
+	"app":      cmdApp,
+	"run":      cmdRun,
+	"email":    cmdEmail,
+	"concurso": cmdConcurso,
+	"deadline": cmdDeadline,
+	"lesson":   cmdLesson,
+	"source":   cmdSource,
+	"stats":    cmdStats,
+	"export":   cmdExport,
+	"import":   cmdImport,
 }
 
 func printUsage(w *os.File) {
@@ -52,8 +57,13 @@ Commands:
   profile   get|set|list preference keys
   app       check|add|submit|block|skip|status|list applications
   run       start|finish|list automation runs
-  stats     funnel — counts by status, source and block reason
-  export    readme — render the applications markdown view
+  email     log|list classified recruiter emails
+  concurso  add|update|list|due|action public exams
+  deadline  add|due|done tracked deadlines (--in Nd window)
+  lesson    add|get ATS lessons (--ats)
+  source    list|add job sources
+  stats     funnel|responses-by-source|blocked — SQL analytics
+  export    readme|insights — render markdown views from the DB
   import    readme|logs — ingest legacy markdown/flat-log files
 
 Conventions:
