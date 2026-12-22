@@ -5,7 +5,17 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 )
+
+// defaultStatsWindowDays is the window used by the stats subcommands when
+// --since is omitted: the last 30 days.
+const defaultStatsWindowDays = 30
+
+// defaultStatsSince returns the start date of the default stats window.
+func defaultStatsSince() string {
+	return time.Now().AddDate(0, 0, -defaultStatsWindowDays).Format("2006-01-02")
+}
 
 type sourceCount struct {
 	Source       string `json:"source"`
@@ -30,7 +40,7 @@ type sourceRate struct {
 
 func cmdStats(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: emp stats funnel|responses-by-source|blocked --since YYYY-MM-DD [--json]")
+		fmt.Fprintln(os.Stderr, "usage: emp stats funnel|responses-by-source|blocked [--since YYYY-MM-DD] [--json]")
 		return ExitErr
 	}
 	switch args[0] {
@@ -46,7 +56,22 @@ func cmdStats(args []string) int {
 	}
 }
 
-// parseSince validates the shared --since flag.
+// resolveStatsSince validates the stats --since flag and fills in the
+// default window (the last 30 days) when it is omitted. The effective date is
+// written back into since so text and --json output both show the resolved
+// window.
+func resolveStatsSince(fs *flag.FlagSet, since *string) int {
+	if *since == "" {
+		*since = defaultStatsSince()
+	}
+	if !validDate(*since) {
+		fmt.Fprintf(os.Stderr, "emp %s: invalid --since %q (want YYYY-MM-DD)\n", fs.Name(), *since)
+		return ExitErr
+	}
+	return ExitOK
+}
+
+// parseSince validates the shared --since flag (required for export).
 func parseSince(fs *flag.FlagSet, since *string) int {
 	if *since == "" {
 		fmt.Fprintf(os.Stderr, "usage: emp %s --since YYYY-MM-DD [--json]\n", fs.Name())
@@ -223,12 +248,12 @@ func computeResponseRates(conn *sql.DB, since string) ([]sourceRate, error) {
 func statsFunnel(args []string) int {
 	fs := flag.NewFlagSet("stats funnel", flag.ContinueOnError)
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
-	since := fs.String("since", "", "start date YYYY-MM-DD (required)")
+	since := fs.String("since", "", "start date YYYY-MM-DD (default: 30 days ago)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
 		return ExitErr
 	}
-	if code := parseSince(fs, since); code != ExitOK {
+	if code := resolveStatsSince(fs, since); code != ExitOK {
 		return code
 	}
 
@@ -272,12 +297,12 @@ func statsFunnel(args []string) int {
 func statsResponses(args []string) int {
 	fs := flag.NewFlagSet("stats responses-by-source", flag.ContinueOnError)
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
-	since := fs.String("since", "", "start date YYYY-MM-DD (required)")
+	since := fs.String("since", "", "start date YYYY-MM-DD (default: 30 days ago)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
 		return ExitErr
 	}
-	if code := parseSince(fs, since); code != ExitOK {
+	if code := resolveStatsSince(fs, since); code != ExitOK {
 		return code
 	}
 
@@ -314,12 +339,12 @@ func statsResponses(args []string) int {
 func statsBlocked(args []string) int {
 	fs := flag.NewFlagSet("stats blocked", flag.ContinueOnError)
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
-	since := fs.String("since", "", "start date YYYY-MM-DD (required)")
+	since := fs.String("since", "", "start date YYYY-MM-DD (default: 30 days ago)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
 		return ExitErr
 	}
-	if code := parseSince(fs, since); code != ExitOK {
+	if code := resolveStatsSince(fs, since); code != ExitOK {
 		return code
 	}
 

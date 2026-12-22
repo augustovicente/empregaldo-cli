@@ -19,6 +19,10 @@
 | emp import readme\|logs | `job_applications`, `job_companies` | implemented |
 | every write | `audit_log` | implemented |
 
+## Defaults
+
+- `emp stats funnel|responses-by-source|blocked` without `--since` uses the last 30 days; pass `--since YYYY-MM-DD` for another window.
+
 ## Status enums
 
 - `job_applications.status`: prepared, submitted, blocked, skipped, rejected, interview, offer, withdrawn

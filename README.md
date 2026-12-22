@@ -49,12 +49,14 @@ emp app status 42 interview
 emp app list --status submitted --json
 
 emp run finish --summary "…counts are computed, not remembered…"
-emp stats funnel --since 2026-12-01 --json          # by status, source, blocks
+emp stats funnel --json          # last 30 days: by status, source, blocks
 emp export readme --out memory/applications-README.md
 ```
 
 Every read command takes `--json`; every write runs in a single transaction
-and appends an `audit_log` row (`--actor`, default `agent`).
+and appends an `audit_log` row (`--actor`, default `agent`). The `stats`
+subcommands default to the last 30 days; pass `--since YYYY-MM-DD` to use
+another window.
 
 Legacy data can be migrated once and re-run safely (idempotent):
 
