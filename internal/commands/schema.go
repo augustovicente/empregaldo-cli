@@ -74,6 +74,9 @@ func cmdSchema(args []string) int {
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", cmd, tables, m.Status)
 	}
 
+	b.WriteString("\n## Defaults\n\n")
+	b.WriteString("- `emp stats funnel|responses-by-source|blocked` without `--since` uses the last 30 days; pass `--since YYYY-MM-DD` for another window.\n")
+
 	b.WriteString("\n## Status enums\n\n")
 	b.WriteString("- `job_applications.status`: prepared, submitted, blocked, skipped, rejected, interview, offer, withdrawn\n")
 	b.WriteString("- `automation_runs.kind`: job_applications, job_email_scan, concurso_scan\n")
