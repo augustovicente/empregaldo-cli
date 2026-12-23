@@ -47,7 +47,7 @@ func runStart(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if !contains(validRunKinds, *kind) {
 		fmt.Fprintf(os.Stderr, "emp run start: invalid --kind %q (want %s)\n",
@@ -97,7 +97,7 @@ func runFinish(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	conn, _, err := openDB(*home)
@@ -181,7 +181,7 @@ func runList(args []string) int {
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	conn, _, err := openDB(*home)

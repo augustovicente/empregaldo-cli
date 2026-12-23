@@ -154,7 +154,7 @@ func (c *concursoFlags) setClause() (string, []any) {
 func concursoAdd(args []string) int {
 	c := newConcursoFlags("concurso add")
 	if err := parseInterspersed(c.fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if err := c.validate(true); err != nil {
 		fmt.Fprintf(os.Stderr, "emp concurso add: %v\n", err)
@@ -237,7 +237,7 @@ func concursoAdd(args []string) int {
 func concursoUpdate(args []string) int {
 	c := newConcursoFlags("concurso update")
 	if err := parseInterspersed(c.fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if c.fs.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: emp concurso update <id> [flags]")
@@ -333,7 +333,7 @@ func concursoList(args []string) int {
 	status := fs.String("status", "", "filter by status")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if *status != "" && !contains(validConcursoStatus, *status) {
 		fmt.Fprintf(os.Stderr, "emp concurso list: invalid --status %q\n", *status)
@@ -403,7 +403,7 @@ func concursoDue(args []string) int {
 	in := fs.String("in", "30d", "window: Nd or YYYY-MM-DD (default 30d)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	cutoff, err := parseWindow(*in, 30*24*time.Hour)
 	if err != nil {
@@ -465,7 +465,7 @@ func concursoAction(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if fs.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: emp concurso action <id> --kind <kind> [--detail <text>]")

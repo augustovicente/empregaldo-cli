@@ -422,7 +422,7 @@ func importReadme(args []string, path string) int {
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	dryRun := fs.Bool("dry-run", false, "parse and report what would be imported without writing")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	data, err := os.ReadFile(path)
@@ -451,7 +451,7 @@ func importLogs(args []string, path string) int {
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	dryRun := fs.Bool("dry-run", false, "parse and report what would be imported without writing")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	data, err := os.ReadFile(path)

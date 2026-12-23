@@ -31,6 +31,8 @@ func Dispatch(args []string) int {
 
 var registry = map[string]func([]string) int{
 	"init":     cmdInit,
+	"summary":  cmdSummary,
+	"status":   cmdSummary, // alias: the same daily digest
 	"schema":   cmdSchema,
 	"profile":  cmdProfile,
 	"app":      cmdApp,
@@ -53,9 +55,10 @@ Usage:
 
 Commands:
   init      create the database and run migrations
-  schema    print the verb→table mapping and the DDL
+  summary   one compact digest for agents (alias: status)
+  schema    print the verb→table mapping and the DDL (--tables for the column reference)
   profile   get|set|list preference keys
-  app       check|add|submit|block|skip|status|list applications
+  app       check|add|submit|block|skip|status|reject|list applications
   run       start|finish|list automation runs
   email     log|list classified recruiter emails
   concurso  add|update|list|due|action public exams

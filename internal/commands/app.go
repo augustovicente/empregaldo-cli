@@ -10,8 +10,12 @@ import (
 
 func cmdApp(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: emp app check|add|submit|block|skip|status|list ...")
+		printAppUsage(os.Stderr)
 		return ExitErr
+	}
+	if isHelp(args) {
+		printAppUsage(os.Stdout)
+		return ExitOK
 	}
 	switch args[0] {
 	case "check":
@@ -26,12 +30,37 @@ func cmdApp(args []string) int {
 		return appSkip(args[1:])
 	case "status":
 		return appStatus(args[1:])
+	case "reject":
+		return appReject(args[1:])
 	case "list":
 		return appList(args[1:])
 	default:
-		fmt.Fprintf(os.Stderr, "emp app: unknown subcommand %q (want check|add|submit|block|skip|status|list)\n", args[0])
+		fmt.Fprintf(os.Stderr, "emp app: unknown subcommand %q (want check|add|submit|block|skip|status|reject|list)\n", args[0])
 		return ExitErr
 	}
+}
+
+// printAppUsage lists the app subcommands, including the owner-facing
+// status/reject pair. Kept next to cmdApp so help and dispatch never drift.
+func printAppUsage(w *os.File) {
+	fmt.Fprint(w, `usage: emp app <subcommand> [flags]
+
+Subcommands:
+  check <url|company>    dedup, cooling and exclusion gate (read-only)
+  add                    record a prepared application (--url required)
+  submit                 submit an application (--url required)
+  block                  block a URL (--url and --reason required)
+  skip                   skip an application (--url required)
+  status <id> <status>   change one application's status
+  reject <id>            shortcut for: status <id> rejected
+  list                   list applications
+
+Statuses: prepared|submitted|blocked|skipped|rejected|interview|offer|withdrawn
+
+list flags:
+  --status <s>  --company <name>  --since YYYY-MM-DD  --today
+  --limit N     --compact        --json
+`)
 }
 
 // policyResult is the machine-readable answer of `emp app check`.
@@ -138,7 +167,7 @@ func appCheck(args []string) int {
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if fs.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: emp app check <url|company> [--json]")
@@ -232,7 +261,7 @@ func latestRunID(tx *sql.Tx) sql.NullInt64 {
 func appAdd(args []string) int {
 	a := newAppFlags("app add", "prepared")
 	if err := parseInterspersed(a.fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if a.url == "" {
 		fmt.Fprintln(os.Stderr, "emp app add: --url is required (it is the dedup key)")
@@ -333,7 +362,7 @@ func appAdd(args []string) int {
 func appSubmit(args []string) int {
 	a := newAppFlags("app submit", "submitted")
 	if err := parseInterspersed(a.fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if a.url == "" {
 		fmt.Fprintln(os.Stderr, "emp app submit: --url is required (it is the dedup key)")
@@ -478,7 +507,7 @@ func appBlock(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if *url == "" {
 		fmt.Fprintln(os.Stderr, "emp app block: --url is required")
@@ -576,7 +605,7 @@ func appSkip(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if *url == "" {
 		fmt.Fprintln(os.Stderr, "emp app skip: --url is required")
@@ -674,7 +703,7 @@ func appStatus(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if fs.NArg() != 2 {
 		fmt.Fprintln(os.Stderr, "usage: emp app status <id> <status> [--actor <name>]")
@@ -691,8 +720,35 @@ func appStatus(args []string) int {
 			newStatus, strings.Join(validStatuses, "|"))
 		return ExitErr
 	}
+	return setAppStatus(*home, *actor, *jsonOut, id, newStatus)
+}
 
-	conn, _, err := openDB(*home)
+// appReject is the owner-facing shortcut for `app status <id> rejected`.
+func appReject(args []string) int {
+	fs := flag.NewFlagSet("app reject", flag.ContinueOnError)
+	home := fs.String("home", "", "base directory for data/ (default: current directory)")
+	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
+	jsonOut := fs.Bool("json", false, "machine-readable output")
+	if err := parseInterspersed(fs, args); err != nil {
+		return exitFor(err)
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "usage: emp app reject <id> [--actor <name>] [--json]")
+		return ExitErr
+	}
+	var id int
+	if _, err := fmt.Sscanf(fs.Arg(0), "%d", &id); err != nil {
+		fmt.Fprintf(os.Stderr, "emp app reject: invalid id %q\n", fs.Arg(0))
+		return ExitErr
+	}
+	return setAppStatus(*home, *actor, *jsonOut, id, "rejected")
+}
+
+// setAppStatus applies one status transition to an application: the status
+// update, a status_change event and the audit_log row, atomically. Shared by
+// `app status` and the `app reject` shortcut.
+func setAppStatus(home, actor string, jsonOut bool, id int, newStatus string) int {
+	conn, _, err := openDB(home)
 	if err != nil {
 		return fail(err)
 	}
@@ -706,7 +762,7 @@ func appStatus(args []string) int {
 	err = tx.QueryRow(`SELECT status FROM job_applications WHERE id = ?`, id).Scan(&oldStatus)
 	if err == sql.ErrNoRows {
 		tx.Rollback()
-		fmt.Fprintf(os.Stderr, "emp app status: application not found: #%d\n", id)
+		fmt.Fprintf(os.Stderr, "emp app: application not found: #%d\n", id)
 		return ExitNotFound
 	}
 	if err != nil {
@@ -715,7 +771,7 @@ func appStatus(args []string) int {
 	}
 	if oldStatus == newStatus {
 		tx.Rollback()
-		if *jsonOut {
+		if jsonOut {
 			return emitJSON(map[string]any{"id": id, "status": newStatus, "changed": false})
 		}
 		fmt.Printf("#%d already %s\n", id, newStatus)
@@ -732,7 +788,7 @@ func appStatus(args []string) int {
 		tx.Rollback()
 		return fail(err)
 	}
-	if err := auditTx(tx, *actor, "app status", fmt.Sprintf("id=%d %s → %s", id, oldStatus, newStatus)); err != nil {
+	if err := auditTx(tx, actor, "app status", fmt.Sprintf("id=%d %s → %s", id, oldStatus, newStatus)); err != nil {
 		tx.Rollback()
 		return fail(err)
 	}
@@ -740,7 +796,7 @@ func appStatus(args []string) int {
 		return fail(err)
 	}
 
-	if *jsonOut {
+	if jsonOut {
 		return emitJSON(map[string]any{"id": id, "status": newStatus, "changed": true})
 	}
 	fmt.Printf("ok #%d · %s → %s\n", id, oldStatus, newStatus)
@@ -758,20 +814,51 @@ type appRow struct {
 	SubmittedAt string `json:"submitted_at"`
 	PackDir     string `json:"pack_dir"`
 	Notes       string `json:"notes"`
+	// Date is the effective date used by --since/--today and --compact: the
+	// submitted date, else the created date (first recorded event). It stays
+	// out of the JSON so the existing --json contract is unchanged.
+	Date string `json:"-"`
 }
+
+// appDateExpr resolves the date an application is counted under: its
+// submission date, falling back to the created date (the first event row,
+// written when the application is created). YYYY-MM-DD, empty when unknown.
+const appDateExpr = `substr(COALESCE(NULLIF(a.submitted_at, ''), (
+		SELECT MIN(e.at) FROM job_application_events e
+		WHERE e.job_application_id = a.id), ''), 1, 10)`
 
 func appList(args []string) int {
 	fs := flag.NewFlagSet("app list", flag.ContinueOnError)
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	status := fs.String("status", "", "filter by status")
 	company := fs.String("company", "", "filter by company (case-insensitive)")
+	since := fs.String("since", "", "only applications on/after this date YYYY-MM-DD (submitted_at, else created date)")
+	todayFlag := fs.Bool("today", false, "shortcut for --since <today>")
+	limit := fs.Int("limit", 0, "maximum number of rows (default: all)")
+	compact := fs.Bool("compact", false, "one line per application: date · company · role · status (text output)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if *status != "" && !contains(validStatuses, *status) {
 		fmt.Fprintf(os.Stderr, "emp app list: invalid --status %q\n", *status)
 		return ExitErr
+	}
+	if *since != "" && *todayFlag {
+		fmt.Fprintln(os.Stderr, "emp app list: --since and --today are mutually exclusive")
+		return ExitErr
+	}
+	if *since != "" && !validDate(*since) {
+		fmt.Fprintf(os.Stderr, "emp app list: invalid --since %q (want YYYY-MM-DD)\n", *since)
+		return ExitErr
+	}
+	if *limit < 0 {
+		fmt.Fprintln(os.Stderr, "emp app list: --limit must be >= 0")
+		return ExitErr
+	}
+	sinceDate := *since
+	if *todayFlag {
+		sinceDate = today()
 	}
 
 	conn, _, err := openDB(*home)
@@ -783,7 +870,8 @@ func appList(args []string) int {
 	query := `
 		SELECT a.id, COALESCE(c.name, ''), COALESCE(a.role, ''), COALESCE(a.url, ''),
 		       COALESCE(a.source, ''), COALESCE(a.ats, ''), a.status,
-		       COALESCE(a.submitted_at, ''), COALESCE(a.pack_dir, ''), COALESCE(a.notes, '')
+		       COALESCE(a.submitted_at, ''), COALESCE(a.pack_dir, ''), COALESCE(a.notes, ''),
+		       ` + appDateExpr + `
 		FROM job_applications a
 		LEFT JOIN job_companies c ON c.id = a.job_company_id
 		WHERE 1 = 1`
@@ -796,7 +884,15 @@ func appList(args []string) int {
 		query += ` AND LOWER(COALESCE(c.name, '')) = LOWER(?)`
 		params = append(params, *company)
 	}
+	if sinceDate != "" {
+		query += ` AND ` + appDateExpr + ` >= ?`
+		params = append(params, sinceDate)
+	}
 	query += ` ORDER BY a.id DESC`
+	if *limit > 0 {
+		query += ` LIMIT ?`
+		params = append(params, *limit)
+	}
 
 	rows, err := conn.Query(query, params...)
 	if err != nil {
@@ -808,7 +904,7 @@ func appList(args []string) int {
 	for rows.Next() {
 		var r appRow
 		if err := rows.Scan(&r.ID, &r.Company, &r.Role, &r.URL, &r.Source, &r.ATS,
-			&r.Status, &r.SubmittedAt, &r.PackDir, &r.Notes); err != nil {
+			&r.Status, &r.SubmittedAt, &r.PackDir, &r.Notes, &r.Date); err != nil {
 			return fail(err)
 		}
 		out = append(out, r)
@@ -827,6 +923,12 @@ func appList(args []string) int {
 		fmt.Println("no applications")
 		return ExitOK
 	}
+	if *compact {
+		for _, r := range out {
+			fmt.Printf("%s · %s · %s · %s\n", orDash(r.Date), orDash(r.Company), orDash(r.Role), r.Status)
+		}
+		return ExitOK
+	}
 	for _, r := range out {
 		line := fmt.Sprintf("#%d %s · %s", r.ID, r.Status, r.Company)
 		if r.Role != "" {
@@ -841,6 +943,14 @@ func appList(args []string) int {
 		fmt.Println(line)
 	}
 	return ExitOK
+}
+
+// orDash keeps compact lines column-aligned when a field is empty.
+func orDash(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "-"
+	}
+	return s
 }
 
 func nullIfEmpty(s string) any {

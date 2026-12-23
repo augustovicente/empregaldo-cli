@@ -39,7 +39,7 @@ func profileGet(args []string) int {
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if fs.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: emp profile get <key> [--json]")
@@ -79,7 +79,7 @@ func profileSet(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if fs.NArg() != 2 {
 		fmt.Fprintln(os.Stderr, "usage: emp profile set <key> <value> [--scope private|global] [--actor <name>]")
@@ -135,7 +135,7 @@ func profileList(args []string) int {
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	conn, _, err := openDB(*home)

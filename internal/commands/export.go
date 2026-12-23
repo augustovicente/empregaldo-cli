@@ -37,7 +37,7 @@ func exportReadme(args []string) int {
 	out := fs.String("out", "", "output file path (required)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if *out == "" {
 		fmt.Fprintln(os.Stderr, "usage: emp export readme --out <path>")
@@ -135,7 +135,7 @@ func exportInsights(args []string) int {
 	out := fs.String("out", "", "output file path (required unless --json)")
 	jsonOut := fs.Bool("json", false, "emit the stats as JSON instead of rendering markdown")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if code := parseSince(fs, since); code != ExitOK {
 		return code
@@ -237,7 +237,7 @@ func exportReport(args []string) int {
 	out := fs.String("out", "", "output file path (required unless --json)")
 	jsonOut := fs.Bool("json", false, "emit the report data as JSON instead of rendering markdown")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if code := parseSince(fs, since); code != ExitOK {
 		return code

@@ -44,7 +44,7 @@ func lessonAdd(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	text := *lesson
 	if fs.NArg() >= 1 {
@@ -126,7 +126,7 @@ func lessonGet(args []string) int {
 	area := fs.String("area", "", "filter by area")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if strings.TrimSpace(*ats) == "" {
 		fmt.Fprintln(os.Stderr, "usage: emp lesson get --ats <ats> [--area <area>] [--json]")

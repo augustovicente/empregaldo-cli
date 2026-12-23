@@ -46,7 +46,13 @@ emp app submit --url https://jobs.example.com/role/123 \
   --company "Example Corp" --role "Engineer" --source boardx --pack pack-042
 emp app block --url https://jobs.example.com/role/999 --reason captcha
 emp app status 42 interview
+emp app reject 43               # shortcut for: app status 43 rejected
 emp app list --status submitted --json
+emp app list --today --compact  # date · company · role · status, one line each
+emp app list --since 2026-12-01 --limit 20
+
+emp summary                     # one compact digest (alias: emp status)
+emp summary --json              # stable keys for agents
 
 emp run finish --summary "…counts are computed, not remembered…"
 emp stats funnel --json          # last 30 days: by status, source, blocks
@@ -57,6 +63,17 @@ Every read command takes `--json`; every write runs in a single transaction
 and appends an `audit_log` row (`--actor`, default `agent`). The `stats`
 subcommands default to the last 30 days; pass `--since YYYY-MM-DD` to use
 another window.
+
+`emp summary` is the one-call digest for agents: applications submitted
+today, totals by status, open concursos ordered by their next deadline
+(nearest first) and pending owner actions (tracked deadlines due within 7
+days, including overdue ones, plus non-archived emails marked
+`action_needed`). `emp status` is an alias.
+
+`emp app list` filters by effective date with `--since YYYY-MM-DD` or
+`--today` (submission date, falling back to the created date), caps rows with
+`--limit N` and prints one line per application with `--compact`. Without the
+new flags the output and JSON are exactly as before.
 
 Legacy data can be migrated once and re-run safely (idempotent):
 
@@ -82,14 +99,18 @@ importing twice never duplicates anything.
 
 - Architecture & ER chart: `docs/architecture.md`
 - Migrating an existing bot instance: `docs/migration.md`
-- CLI reference (verb → table mapping + DDL): `docs/cli-reference.md`,
-  regenerated with `go run ./cmd/emp schema > docs/cli-reference.md`
+- CLI reference (verb → table mapping, DDL and the table/column reference):
+  `docs/cli-reference.md`, regenerated with `go run ./cmd/emp schema >
+  docs/cli-reference.md` and `go run ./cmd/emp schema --tables >>
+  docs/cli-reference.md`. The same reference is available at runtime:
+  `emp schema --tables` (or `emp schema tables`).
 
 ## Status
 
 The full §6 command surface is implemented and tested:
 
-`init` · `schema` · `profile get|set|list` · `app check|add|submit|block|skip|status|list` ·
+`init` · `summary` (alias `status`) · `schema` · `profile get|set|list` ·
+`app check|add|submit|block|skip|status|reject|list` ·
 `run start|finish|list` · `email log|list` · `concurso add|update|list|due|action` ·
 `deadline add|due|done` · `lesson add|get` · `source list|add` ·
 `stats funnel|responses-by-source|blocked` · `export readme|insights|report` · `import readme|logs`
