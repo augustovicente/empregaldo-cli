@@ -13,7 +13,7 @@ func cmdInit(args []string) int {
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	path := dbPath(*home)

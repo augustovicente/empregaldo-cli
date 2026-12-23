@@ -46,7 +46,7 @@ func deadlineAdd(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	if !contains(validDeadlineDomains, *domain) {
@@ -137,7 +137,7 @@ func deadlineDue(args []string) int {
 	domain := fs.String("domain", "", "filter by domain")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	cutoff, err := parseWindow(*in, 7*24*time.Hour)
 	if err != nil {
@@ -155,42 +155,20 @@ func deadlineDue(args []string) int {
 	}
 	defer conn.Close()
 
-	query := `
-		SELECT id, domain, COALESCE(ref_id, 0), title, due_at
-		FROM tracked_deadlines
-		WHERE done = 0`
-	var params []any
-	if *domain != "" {
-		query += ` AND domain = ?`
-		params = append(params, *domain)
-	}
-	query += ` ORDER BY due_at`
-	rows, err := conn.Query(query, params...)
+	rows, err := queryUndoneDeadlines(conn, *domain)
 	if err != nil {
 		return fail(err)
 	}
-	defer rows.Close()
-
 	var out []deadlineRow
-	for rows.Next() {
-		var r deadlineRow
-		if err := rows.Scan(&r.ID, &r.Domain, &r.RefID, &r.Title, &r.DueAt); err != nil {
-			return fail(err)
-		}
-		t, perr := time.Parse(time.RFC3339, r.DueAt)
-		if perr != nil {
-			t, perr = time.Parse("2006-01-02", r.DueAt)
-		}
-		if perr != nil {
+	for _, r := range rows {
+		t, ok := parseDeadlineTime(r.DueAt)
+		if !ok {
 			continue // unparseable rows can't be windowed; skip rather than crash
 		}
 		if t.After(cutoff) {
 			continue
 		}
 		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return fail(err)
 	}
 
 	if *jsonOut {
@@ -209,13 +187,56 @@ func deadlineDue(args []string) int {
 	return ExitOK
 }
 
+// queryUndoneDeadlines returns every undone deadline (optionally restricted
+// to one domain), earliest due first. Rows are materialized so callers can
+// keep querying the single-writer connection while filtering.
+func queryUndoneDeadlines(conn *sql.DB, domain string) ([]deadlineRow, error) {
+	query := `
+		SELECT id, domain, COALESCE(ref_id, 0), title, due_at
+		FROM tracked_deadlines
+		WHERE done = 0`
+	var params []any
+	if domain != "" {
+		query += ` AND domain = ?`
+		params = append(params, domain)
+	}
+	query += ` ORDER BY due_at, id`
+	rows, err := conn.Query(query, params...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []deadlineRow
+	for rows.Next() {
+		var r deadlineRow
+		if err := rows.Scan(&r.ID, &r.Domain, &r.RefID, &r.Title, &r.DueAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// parseDeadlineTime accepts the RFC3339 timestamps and bare dates stored in
+// tracked_deadlines.due_at.
+func parseDeadlineTime(s string) (time.Time, bool) {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, true
+	}
+	if t, err := time.Parse("2006-01-02", s); err == nil {
+		return t, true
+	}
+	return time.Time{}, false
+}
+
 func deadlineDone(args []string) int {
 	fs := flag.NewFlagSet("deadline done", flag.ContinueOnError)
 	home := fs.String("home", "", "base directory for data/ (default: current directory)")
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if fs.NArg() != 1 {
 		fmt.Fprintln(os.Stderr, "usage: emp deadline done <id>")

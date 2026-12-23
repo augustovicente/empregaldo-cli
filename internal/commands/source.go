@@ -42,7 +42,7 @@ func sourceAdd(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if strings.TrimSpace(*name) == "" {
 		fmt.Fprintln(os.Stderr, "emp source add: --name is required")
@@ -109,7 +109,7 @@ func sourceList(args []string) int {
 	kind := fs.String("kind", "", "filter by kind: apply|discovery")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if *kind != "" && *kind != "apply" && *kind != "discovery" {
 		fmt.Fprintf(os.Stderr, "emp source list: invalid --kind %q\n", *kind)

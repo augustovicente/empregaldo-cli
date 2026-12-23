@@ -56,7 +56,7 @@ func emailLog(args []string) int {
 	actor := fs.String("actor", DefaultActor, "who is writing, recorded in audit_log")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	if strings.TrimSpace(*messageID) == "" {
@@ -196,7 +196,7 @@ func emailList(args []string) int {
 	appID := fs.Int("app", 0, "filter by application id")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 
 	conn, _, err := openDB(*home)

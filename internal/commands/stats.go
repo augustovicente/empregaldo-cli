@@ -40,8 +40,12 @@ type sourceRate struct {
 
 func cmdStats(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: emp stats funnel|responses-by-source|blocked [--since YYYY-MM-DD] [--json]")
+		printStatsUsage(os.Stderr)
 		return ExitErr
+	}
+	if isHelp(args) {
+		printStatsUsage(os.Stdout)
+		return ExitOK
 	}
 	switch args[0] {
 	case "funnel":
@@ -54,6 +58,23 @@ func cmdStats(args []string) int {
 		fmt.Fprintf(os.Stderr, "emp stats: unknown subcommand %q (want funnel|responses-by-source|blocked)\n", args[0])
 		return ExitErr
 	}
+}
+
+// printStatsUsage lists every stats subcommand and its options so an agent
+// can discover the surface from one --help call.
+func printStatsUsage(w *os.File) {
+	fmt.Fprint(w, `usage: emp stats <subcommand> [flags]
+
+Subcommands:
+  funnel                applications by status, by source, blocked reasons
+  responses-by-source   response rate per source
+  blocked               blocked-reason histogram
+
+Options (all subcommands):
+  --since YYYY-MM-DD    start of the window (default: 30 days ago)
+  --json                machine-readable output
+  --home <dir>          base directory for data/ (default: current directory)
+`)
 }
 
 // resolveStatsSince validates the stats --since flag and fills in the
@@ -251,7 +272,7 @@ func statsFunnel(args []string) int {
 	since := fs.String("since", "", "start date YYYY-MM-DD (default: 30 days ago)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if code := resolveStatsSince(fs, since); code != ExitOK {
 		return code
@@ -300,7 +321,7 @@ func statsResponses(args []string) int {
 	since := fs.String("since", "", "start date YYYY-MM-DD (default: 30 days ago)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if code := resolveStatsSince(fs, since); code != ExitOK {
 		return code
@@ -342,7 +363,7 @@ func statsBlocked(args []string) int {
 	since := fs.String("since", "", "start date YYYY-MM-DD (default: 30 days ago)")
 	jsonOut := fs.Bool("json", false, "machine-readable output")
 	if err := parseInterspersed(fs, args); err != nil {
-		return ExitErr
+		return exitFor(err)
 	}
 	if code := resolveStatsSince(fs, since); code != ExitOK {
 		return code

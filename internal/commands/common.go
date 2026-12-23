@@ -160,6 +160,28 @@ func fail(err error) int {
 	return ExitErr
 }
 
+// exitFor maps a flag-parse error to an exit code: --help/-h already printed
+// the usage and is a success, every other parse error is a usage error.
+func exitFor(err error) int {
+	if err == flag.ErrHelp {
+		return ExitOK
+	}
+	return ExitErr
+}
+
+// isHelp reports whether the first argument asks for help, so group
+// commands (app, stats, …) can print their subcommand list and exit 0.
+func isHelp(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		return true
+	}
+	return false
+}
+
 // parseInterspersed parses args for fs allowing flags after positional
 // arguments (stdlib flag stops at the first positional). Flags are moved to
 // the front, positionals stay in order, then a single Parse runs so fs.Args()
